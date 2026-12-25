@@ -208,17 +208,17 @@ uv run pytest tests/ -k "subagent" -v  # Run tests matching pattern
 
 ## Cost Model
 
-Pricing is model-aware (per 1M tokens). Source: [platform.claude.com/docs/en/about-claude/pricing](https://platform.claude.com/docs/en/about-claude/pricing) (last verified 2026-11-10).
+Pricing is model-aware (per 1M tokens). Source: [platform.claude.com/docs/en/about-claude/pricing](https://platform.claude.com/docs/en/about-claude/pricing) (last verified 2026-12-25).
 
 | Model | Input | Output | Cache Read | Cache Write 5m | Cache Write 1h |
 |-------|-------|--------|------------|----------------|----------------|
 | Fable 5.2 / Mythos 5.2 | $8.00 | $40.00 | $0.20 | $10.00 | $16.00 |
 | Fable 5.1 / Mythos 5.1 | $10.00 | $50.00 | $0.25 | $12.50 | $20.00 |
 | Fable 5 / Mythos 5 | $10.00 | $50.00 | $1.00 | $12.50 | $20.00 |
-| Opus 5.5 | $4.00 | $20.00 | $0.20 | $5.00 | $8.00 |
+| Opus 5.6 / 5.5 | $4.00 | $20.00 | $0.20 | $5.00 | $8.00 |
 | Opus 5 / 4.8 / 4.7 / 4.6 / 4.5 | $5.00 | $25.00 | $0.50 | $6.25 | $10.00 |
 | Opus 4.1 / 4.0 (legacy) | $15.00 | $75.00 | $1.50 | $18.75 | $30.00 |
-| Sonnet 5.5 | $2.00 | $10.00 | $0.10 | $2.50 | $4.00 |
+| Sonnet 5.6 / 5.5 | $2.00 | $10.00 | $0.10 | $2.50 | $4.00 |
 | Sonnet 5 | $2.00 | $10.00 | $0.20 | $2.50 | $4.00 |
 | Sonnet 4.6 / 4.5 / 4 | $3.00 | $15.00 | $0.30 | $3.75 | $6.00 |
 | Haiku 5.5 (prompt ≤ 100K) | $0.10 | $0.50 | $0.01 | $0.125 | $0.20 |
@@ -245,7 +245,7 @@ cache reads are **0.05x** input (not 0.1x); cache writes $5 / $8. Same tokenizer
 **default effort is `medium`** (Opus 5: `high`), which is why `cost_by_model` splits by effort.
 Opus IDs resolve through `_opus_family()`, which parses `opus-<major>[-<minor>]` and treats an
 8-digit group as a date snapshot. It replaced substring matching: `"opus-5" in m` also
-matched `claude-opus-5-5` and billed it at $5/$25. An unknown minor (e.g. `claude-opus-5-6`)
+matched `claude-opus-5-5` and billed it at $5/$25. An unknown minor (e.g. `claude-opus-5-7`)
 now hits the `[WARN]` + `$0` path instead of inheriting its predecessor's rate.
 Both parsers first run `_normalise_model_id()`, which writes a dot between two digits as a
 dash: LLM gateways send `claude-opus-4.8`. Until 2026-11-04 `claude-opus-5.5` parsed as Opus 5
@@ -255,6 +255,13 @@ Sonnet, Haiku, Fable and Mythos work the same way: `_model_family()` parses both
 `claude-sonnet-4-5` and the Claude-3-era `claude-3-5-sonnet` schemes, and the result is
 looked up in `_SONNET_RATES` / `_HAIKU_RATES` / `_TOP_TIER_RATES`. `claude-sonnet-6` or
 `claude-haiku-6` therefore warn instead of silently billing at a neighbour's rate.
+
+**Opus 5.6 / Sonnet 5.6** (`claude-opus-5-6`, `claude-sonnet-5-6`, default Opus and Sonnet since
+CC 2.1.354) cost exactly what Opus 5.5 / Sonnet 5.5 do, including the 0.05x cache reads, the 1.1x
+US data residency and, for Opus, 2x fast mode ($8/$40). Until 2026-12-25 the hook billed both at
+$0 + `[WARN]`: Opus 5.6 turns ingested from 2026-12-22 on are stored at $0 until their session is
+deleted and re-sent. `audit_costs.py` repeats the `[WARN]` as a finding, but its weekly run was the day
+before the first 5.6 turn. `opus_5_5_savings` still counts Opus 5.5 turns only.
 
 **New-tokenizer note:** Opus 4.7+, Fable 5, **and Sonnet 5 / 5.5** ship a new tokenizer that produces ~30% more tokens for the same input text vs. prior models (Sonnet 4.6 and earlier keep the old tokenizer). Per-token rates are unchanged, but absolute session cost for equivalent workloads is meaningfully higher — the extra cost comes from token *counts* (already in `usageDetails`), not the rate table.
 
@@ -268,12 +275,12 @@ Cache write cost is split by tier when `cache_5m` / `cache_1h` are available in 
 
 These stack multiplicatively on the base rates above (and apply uniformly across input, output, cache read, and cache write tiers):
 
-- **Fast mode (`speed="fast"`)**: per-model premium — **2x** on Opus 5.5 ($8/$40), Opus 5 and Opus 4.8 ($10/$50), **6x** on Opus 4.6 / 4.7 ($30/$150). Opus 4.5 and Sonnet/Haiku are ineligible and keep base rates. Multipliers live in `FAST_MODE_MULTIPLIERS` in `langfuse-hook.py`.
-  - Fast mode is now offered on **Opus 5.5 / 5 / 4.8 only** — `speed="fast"` on Opus 4.7 returns an API error, and the Opus 4.6 `-fast` model ID was retired (requests silently fall back to standard). The 4.6/4.7 entries stay in the table on purpose: turns recorded while fast mode was live on those generations *were* billed at 6x, and reprocessing must keep billing them that way.
+- **Fast mode (`speed="fast"`)**: per-model premium — **2x** on Opus 5.6 / 5.5 ($8/$40), Opus 5 and Opus 4.8 ($10/$50), **6x** on Opus 4.6 / 4.7 ($30/$150). Opus 4.5 and Sonnet/Haiku are ineligible and keep base rates. Multipliers live in `FAST_MODE_MULTIPLIERS` in `langfuse-hook.py`.
+  - Fast mode is now offered on **Opus 5.6 / 5.5 / 5 only** (the pricing page lists Opus 5.6 fast prices for Claude Models on Google Cloud, Anthropic managed; Claude Code keeps fast sessions on Opus 5.5 where 5.6 can't run fast) — `speed="fast"` on Opus 4.7 returns an API error, and the Opus 4.6 `-fast` model ID was retired (requests silently fall back to standard). The 4.6/4.7 entries stay in the table on purpose: turns recorded while fast mode was live on those generations *were* billed at 6x, and reprocessing must keep billing them that way.
   - **Opus 4.8 fast mode is deprecated** (2026-10-30) and **removed 2026-11-30** (CC 2.1.316 changelog): after that, `speed="fast"` on Opus 4.8 returns an error, with no fallback to standard. Keep its 2x entry for the same reason as 4.6/4.7.
 - **Fable / Mythos**: fast mode on **5.2 only**, 2x ($16/$80). Fable 5 / 5.1 and Mythos 5 / 5.1 have no `/fast` variant. Every Fable/Mythos version accepts `inference_geo` (data-residency page, Messages API row, verified 2026-11-10) and pays the 1.1x; the hook skipped it until then.
-- **Data residency (`inference_geo="us"`)**: 1.1x on Opus 4.6+ (including Opus 5 and 5.5) / Sonnet 4.6+ (including Sonnet 5 and 5.5) / Haiku 5.5 (both prompt-length tiers) / every Fable and Mythos. Other models do not support the `inference_geo` parameter; multiplier is not applied.
-- **Fast + US-geo stack**: 2x × 1.1x = 2.2x (Opus 5.5 / 5 / 4.8, Fable/Mythos 5.2); 6x × 1.1x = 6.6x (Opus 4.6/4.7).
+- **Data residency (`inference_geo="us"`)**: 1.1x on Opus 4.6+ (including Opus 5, 5.5 and 5.6) / Sonnet 4.6+ (including Sonnet 5, 5.5 and 5.6) / Haiku 5.5 (both prompt-length tiers) / every Fable and Mythos. Other models do not support the `inference_geo` parameter; multiplier is not applied.
+- **Fast + US-geo stack**: 2x × 1.1x = 2.2x (Opus 5.6 / 5.5 / 5 / 4.8, Fable/Mythos 5.2); 6x × 1.1x = 6.6x (Opus 4.6/4.7).
 
 ### Server-side Tool Billing
 
@@ -497,6 +504,19 @@ checked against aws.amazon.com/bedrock/pricing.
 > `api-request` / `api-request-blob` / `api-request-shape` entries (raw request params,
 > tool schemas and auto-mode classifier context — large, and `api-request-blob` holds
 > message bodies).
+>
+> Changelog **v2.1.323–v2.1.358** reviewed (2026-12-25; added / changed / removed entries, no
+> transcript census). What matters here:
+> - 2.1.354 made **Opus 5.6 and Sonnet 5.6** the default Opus and Sonnet; see Cost Model. Both start
+>   at effort `medium`, and effort saved for the 5.5 models does not carry over.
+> - 2.1.335 added an **`Interrupt` hook event** (says whether a person, another session or the system
+>   stopped the turn). 2.1.345 added `model` and `context_window.context_window_size` to what Stop
+>   hooks receive. Neither is captured yet.
+> - Subagent progress summaries on the Anthropic API are now written by the small fast model from
+>   short notes instead of the whole conversation, so that unrecorded side-query spend shrinks.
+>   `CLAUDE_CODE_DISABLE_AGENT_PROGRESS_SUMMARIES=1` turns them off.
+> - Auto-compact's per-model default is near 400K on most 1M models (rolling out), so expect more
+>   compactions unless `autoCompactWindow` is set.
 >
 > Changelog **v2.1.319–v2.1.322** reviewed (2026-11-10). What matters here:
 > - 2.1.321 added **Claude Fable 5.2** (`claude-fable-5-2`) as the default Fable model; see
