@@ -2187,11 +2187,11 @@ def extract_cwd(transcript_path) -> str:
 
 
 # Fast mode (research preview). Premium over base rates, per Opus generation:
-# Opus 4.6/4.7 = 6x ($30/$150); Opus 4.8 and Opus 5 = 2x ($10/$50); Opus 5.5 =
-# 2x ($8/$40). Multiplier
+# Opus 4.6/4.7 = 6x ($30/$150); Opus 4.8 and Opus 5 = 2x ($10/$50); Opus 5.5
+# and 5.6 = 2x ($8/$40). Multiplier
 # applies uniformly to input, output, cache read, and both cache-write tiers.
 #
-# Fast mode is now offered on Opus 5.5 / Opus 5 / Opus 4.8 only — `speed="fast"` on Opus 4.7
+# Fast mode is now offered on Opus 5.6 / Opus 5.5 / Opus 5 only — `speed="fast"` on Opus 4.7
 # returns an API error, and the Opus 4.6 `-fast` model ID was retired (silently
 # falls back to standard). The 4.6/4.7 entries are retained deliberately: turns
 # recorded while fast mode was live on those generations were billed at 6x, and
@@ -2208,6 +2208,7 @@ FAST_MODE_MULTIPLIERS = {
     "opus-4-8": 2.0,
     "opus-5": 2.0,
     "opus-5-5": 2.0,   # $8/$40
+    "opus-5-6": 2.0,   # $8/$40 (verified 2026-12-25)
     "fable-5-2": 2.0,  # $16/$80 (verified 2026-11-10)
     "mythos-5-2": 2.0,
 }
@@ -2324,7 +2325,9 @@ def _model_family(model: str, name: str) -> str:
 # neighbouring version's rate.
 # Source: platform.claude.com/docs/en/about-claude/pricing (verified 2026-10-09)
 _SONNET_RATES = {
-    # Sonnet 5.5 cache reads are 0.05x input ($0.10), like Opus 5.5.
+    # Sonnet 5.6 and 5.5 cache reads are 0.05x input ($0.10), like Opus 5.6 / 5.5.
+    # Sonnet 5.6 verified 2026-12-25.
+    "sonnet-5-6": ((2.00, 10.00, 0.10, 2.50, 4.00), True),
     "sonnet-5-5": ((2.00, 10.00, 0.10, 2.50, 4.00), True),
     # Sonnet 5: launched as "introductory through 2026-08-31", then made the
     # standard price; the $3/$15 step-up never happened.
@@ -2408,7 +2411,7 @@ def calculate_turn_cost(
     cache_5m / cache_1h: per-tier cache creation token counts (from usageDetails).
     When provided, costs are split by tier; otherwise all cache_creation billed at 5m rate.
 
-    speed: "fast" applies a per-model premium (Opus 4.6/4.7 = 6x; 4.8, 5, 5.5 = 2x).
+    speed: "fast" applies a per-model premium (Opus 4.6/4.7 = 6x; 4.8, 5, 5.5, 5.6 = 2x).
     inference_geo: "us" applies 1.1x multiplier on Opus 4.6+/Sonnet 4.6+.
     web_search_requests: server-side web search calls, billed at $10/1000.
     turn_start_time: ISO timestamp of the turn, for date-aware pricing windows so
@@ -2454,10 +2457,10 @@ def calculate_turn_cost(
         # and let "opus-5" swallow claude-opus-5-5 at the $5/$25 rate. An
         # unrecognised generation hits the WARN path so the table gets updated.
         family = _opus_family(m)
-        if family == "opus-5-5":
-            # Opus 5.5: $4/$20, cache writes $5/$8, cache read $0.20 (0.05x
+        if family in ("opus-5-5", "opus-5-6"):
+            # Opus 5.5 and 5.6: $4/$20, cache writes $5/$8, cache read $0.20 (0.05x
             # input, not the usual 0.1x). US data residency 1.1x (Claude 4.6+).
-            # Source: platform.claude.com/docs/en/about-claude/pricing (verified 2026-09-23)
+            # Source: platform.claude.com/docs/en/about-claude/pricing (5.5 verified 2026-09-23, 5.6 verified 2026-12-25)
             p_in, p_out, p_cr, p_cc5, p_cc1 = 4.0, 20.0, 0.20, 5.00, 8.00
             supports_inference_geo = True
             supports_fast_mode = True
@@ -2488,7 +2491,7 @@ def calculate_turn_cost(
     else:
         return _unrecognised_model(model)
 
-    # Fast mode premium (per-model: Opus 4.6/4.7 = 6x; Opus 4.8, 5, 5.5 and
+    # Fast mode premium (per-model: Opus 4.6/4.7 = 6x; Opus 4.8, 5, 5.5, 5.6 and
     # Fable/Mythos 5.2 = 2x). Multipliers stack on top per spec.
     # supports_fast_mode guarantees a key match.
     if speed == "fast" and supports_fast_mode:

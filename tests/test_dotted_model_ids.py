@@ -81,12 +81,12 @@ def test_haiku_5_5_dotted_has_long_context_tier():
 
 
 def test_unknown_dotted_minor_still_warns(monkeypatch):
-    """claude-opus-5.6 is a new model: $0 + [WARN], not Opus 5's rate."""
+    """claude-opus-5.7 is a new model: $0 + [WARN], not Opus 5's rate."""
     logs = []
     monkeypatch.setattr(hook, "log", logs.append)
-    cost, *_ = hook.calculate_turn_cost(_usage(inp=1_000_000), "claude-opus-5.6")
+    cost, *_ = hook.calculate_turn_cost(_usage(inp=1_000_000), "claude-opus-5.7")
     assert cost == 0.0
-    assert any("[WARN]" in m and "claude-opus-5.6" in m for m in logs)
+    assert any("[WARN]" in m and "claude-opus-5.7" in m for m in logs)
 
 
 @pytest.mark.parametrize("model,want", [
