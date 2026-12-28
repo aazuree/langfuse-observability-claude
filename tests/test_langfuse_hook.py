@@ -1349,7 +1349,7 @@ class TestCalculateTurnCost:
         # Each of these contains a known family as a substring. Substring
         # matching billed them silently at the predecessor's rate — the bug
         # already fixed for Opus (claude-opus-5-5 billed as Opus 5).
-        "claude-sonnet-5-6",
+        "claude-sonnet-5-7",
         "claude-sonnet-6",
         "claude-haiku-5",
         "claude-haiku-4-6",
