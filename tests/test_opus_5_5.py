@@ -95,13 +95,13 @@ class TestOpus55Pricing:
         assert abs(inp - 4.0) < 1e-6
 
     def test_unknown_opus_5_minor_warns_not_opus_5_rate(self, monkeypatch):
-        """A future claude-opus-5-6 must not silently inherit Opus 5 pricing —
+        """A future claude-opus-5-7 must not silently inherit Opus 5 pricing —
         exactly the bug that billed Opus 5.5 at $5/$25."""
         logs = []
         monkeypatch.setattr(hook, "log", logs.append)
-        cost, *_ = hook.calculate_turn_cost(_usage(inp=1_000_000), "claude-opus-5-6")
+        cost, *_ = hook.calculate_turn_cost(_usage(inp=1_000_000), "claude-opus-5-7")
         assert cost == 0.0
-        assert any("[WARN]" in m and "claude-opus-5-6" in m for m in logs)
+        assert any("[WARN]" in m and "claude-opus-5-7" in m for m in logs)
 
 
 # ---------------------------------------------------------------- rollups
