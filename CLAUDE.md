@@ -258,9 +258,9 @@ looked up in `_SONNET_RATES` / `_HAIKU_RATES` / `_TOP_TIER_RATES`. `claude-sonne
 
 **Opus 5.6 / Sonnet 5.6** (`claude-opus-5-6`, `claude-sonnet-5-6`, default Opus and Sonnet since
 CC 2.1.354) cost exactly what Opus 5.5 / Sonnet 5.5 do, including the 0.05x cache reads, the 1.1x
-US data residency and, for Opus, 2x fast mode ($8/$40). Until 2026-12-25 the hook billed both at
-$0 + `[WARN]`: Opus 5.6 turns ingested from 2026-12-22 on are stored at $0 until their session is
-deleted and re-sent. `audit_costs.py` repeats the `[WARN]` as a finding, but its weekly run was the day
+US data residency and, for Opus, 2x fast mode ($8/$40). Until #77 was merged on 2026-12-28 the hook billed both at
+$0 + `[WARN]`: Opus 5.6 turns ingested from 2026-12-22 until a checkout pulled it are stored at $0
+until their session is deleted and re-sent. `audit_costs.py` repeats the `[WARN]` as a finding, but its weekly run was the day
 before the first 5.6 turn. `opus_5_5_savings` still counts Opus 5.5 turns only.
 
 **New-tokenizer note:** Opus 4.7+, Fable 5, **and Sonnet 5 / 5.5** ship a new tokenizer that produces ~30% more tokens for the same input text vs. prior models (Sonnet 4.6 and earlier keep the old tokenizer). Per-token rates are unchanged, but absolute session cost for equivalent workloads is meaningfully higher — the extra cost comes from token *counts* (already in `usageDetails`), not the rate table.
@@ -276,7 +276,7 @@ Cache write cost is split by tier when `cache_5m` / `cache_1h` are available in 
 These stack multiplicatively on the base rates above (and apply uniformly across input, output, cache read, and cache write tiers):
 
 - **Fast mode (`speed="fast"`)**: per-model premium — **2x** on Opus 5.6 / 5.5 ($8/$40), Opus 5 and Opus 4.8 ($10/$50), **6x** on Opus 4.6 / 4.7 ($30/$150). Opus 4.5 and Sonnet/Haiku are ineligible and keep base rates. Multipliers live in `FAST_MODE_MULTIPLIERS` in `langfuse-hook.py`.
-  - Fast mode is now offered on **Opus 5.6 / 5.5 / 5 only** (the pricing page lists Opus 5.6 fast prices for Claude Models on Google Cloud, Anthropic managed; Claude Code keeps fast sessions on Opus 5.5 where 5.6 can't run fast) — `speed="fast"` on Opus 4.7 returns an API error, and the Opus 4.6 `-fast` model ID was retired (requests silently fall back to standard). The 4.6/4.7 entries stay in the table on purpose: turns recorded while fast mode was live on those generations *were* billed at 6x, and reprocessing must keep billing them that way.
+  - On the Claude API, the Opus models with fast mode are now **Opus 5.5 and Opus 5 only**. Opus 5.6 has it only on Google Cloud (checked 2026-12-28). On the Claude API and subscriptions, new Claude Code sessions with fast mode on start on Opus 5.5, but a session where Opus 5.6 is picked, and any background session, runs at standard speed — `speed="fast"` on Opus 4.7 returns an API error, and the Opus 4.6 `-fast` model ID was retired (requests silently fall back to standard). The 4.6/4.7 entries stay in the table on purpose: turns recorded while fast mode was live on those generations *were* billed at 6x, and reprocessing must keep billing them that way.
   - **Opus 4.8 fast mode is deprecated** (2026-10-30) and **removed 2026-11-30** (CC 2.1.316 changelog): after that, `speed="fast"` on Opus 4.8 returns an error, with no fallback to standard. Keep its 2x entry for the same reason as 4.6/4.7.
 - **Fable / Mythos**: fast mode on **5.2 only**, 2x ($16/$80). Fable 5 / 5.1 and Mythos 5 / 5.1 have no `/fast` variant. Every Fable/Mythos version accepts `inference_geo` (data-residency page, Messages API row, verified 2026-11-10) and pays the 1.1x; the hook skipped it until then.
 - **Data residency (`inference_geo="us"`)**: 1.1x on Opus 4.6+ (including Opus 5, 5.5 and 5.6) / Sonnet 4.6+ (including Sonnet 5, 5.5 and 5.6) / Haiku 5.5 (both prompt-length tiers) / every Fable and Mythos. Other models do not support the `inference_geo` parameter; multiplier is not applied.

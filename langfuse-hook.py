@@ -2191,12 +2191,14 @@ def extract_cwd(transcript_path) -> str:
 # and 5.6 = 2x ($8/$40). Multiplier
 # applies uniformly to input, output, cache read, and both cache-write tiers.
 #
-# Fast mode is now offered on Opus 5.6 / Opus 5.5 / Opus 5 only — `speed="fast"` on Opus 4.7
-# returns an API error, and the Opus 4.6 `-fast` model ID was retired (silently
-# falls back to standard). The 4.6/4.7 entries are retained deliberately: turns
-# recorded while fast mode was live on those generations were billed at 6x, and
+# Among Opus models, the Claude API now offers fast mode on Opus 5.5 and Opus 5
+# only. Opus 5.6 has it only on Google Cloud; on the Claude API it runs at
+# standard speed (checked 2026-12-28). `speed="fast"` on Opus 4.7 returns an
+# API error, and the Opus 4.6 `-fast` model ID was retired (silently falls back
+# to standard). The 4.6/4.7 entries are retained deliberately: turns recorded
+# while fast mode was live on those generations were billed at 6x, and
 # reprocessing must keep billing them that way (reprocess determinism).
-# Source: platform.claude.com/docs/en/about-claude/pricing#fast-mode-pricing (verified 2026-08-01)
+# Source: platform.claude.com/docs/en/about-claude/pricing#fast-mode-pricing (verified 2026-12-28)
 #
 # Fable 5.2 and Mythos 5.2 = 2x ($16/$80); earlier Fable/Mythos have none.
 #

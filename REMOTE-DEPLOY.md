@@ -326,6 +326,39 @@ the four background migrations finished in about 3 minutes on a small stack.
 Infrastructure already satisfies the v4 floors — ClickHouse 25.12 minimum
 (26.4 recommended), PostgreSQL 15 minimum, Redis 7.0 minimum.
 
+## Upgrading to Langfuse 4.105
+
+This upgrade runs database migrations in both Postgres and ClickHouse. Going
+back to the old images means restoring both, so stop the stack and back up its
+data volumes (at least `langfuse_postgres_data` and `langfuse_clickhouse_data`)
+first if you want a way back.
+
+Then start web **before** the worker, because web creates the ClickHouse tables:
+
+```bash
+git pull && docker compose pull
+docker compose stop                    # take the backup now
+docker compose up -d langfuse-web
+curl -s http://<host>:3100/api/public/health   # repeat until it reports 4.105.0
+docker compose up -d
+```
+
+With a plain `docker compose up -d`, the worker can look for the ClickHouse
+`audit_logs` table before it exists. It then marks the background migration
+`20261110_backfill_audit_logs_to_clickhouse` as failed, and restarting the
+worker does not retry it. Traces and costs are not affected. To retry it:
+
+```bash
+docker compose exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
+UPDATE background_migrations SET failed_at = NULL, failed_reason = NULL
+WHERE name = '20261110_backfill_audit_logs_to_clickhouse';
+SQL
+docker compose restart langfuse-worker
+```
+
+The migration takes about 15 minutes even with nothing to copy: it waits on
+purpose for recent rows to settle.
+
 ## ClickHouse system logs
 
 ClickHouse logs about itself into `system.*` tables (profiler samples, server
